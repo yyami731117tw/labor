@@ -9,15 +9,3 @@
     { "src": "/(.*)", "dest": "/index.html" }
   ]
 }
-{
-  "buildCommand": "echo 'Build complete'",
-  "outputDirectory": "dist",
-  "framework": "other",
-  "public": ".",
-  "rewrites": [
-    {
-      "source": "/(.*)",
-      "destination": "/index.html"
-    }
-  ]
-}
