@@ -8,6 +8,24 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Check required secrets
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+          VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+        run: |
+          missing=false
+          for v in VERCEL_TOKEN VERCEL_ORG_ID VERCEL_PROJECT_ID; do
+            if [ -z "${!v}" ]; then
+              echo "Required secret $v is missing"
+              missing=true
+            fi
+          done
+          if [ "$missing" = "true" ]; then
+            echo "Add the missing secrets under: Settings → Secrets and variables → Actions"
+            exit 1
+          fi
+          echo "All required Vercel secrets present"
       - name: Deploy to Vercel
         uses: amondnet/vercel-action@v20
         with:
