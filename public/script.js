@@ -24,25 +24,87 @@ async function loadConfig() {
   try {
     const res = await fetch(`${API_BASE}/config`);
     if (res.ok) {
-      const data = await res.json();
-      config = { ...config, ...data };
-      applyConfig();
+      let data = {};
+      try { data = await res.json(); } catch (e) { data = {}; }
+      if (data && typeof data === 'object' && Object.keys(data).length > 0) {
+        config = { ...config, ...data };
+        applyConfig();
+        // if there was a local backup, remove it when server config loaded
+        try { localStorage.removeItem('local_config_backup'); } catch (e) {}
+      } else {
+        // try local backup
+        try {
+          const backup = JSON.parse(localStorage.getItem('local_config_backup') || 'null');
+          if (backup && typeof backup === 'object') {
+            config = { ...config, ...backup };
+            applyConfig();
+            showToast('已載入本地設定', 'success');
+            // try to sync local backup to server
+            (async () => {
+              try {
+                const r = await fetch(`${API_BASE}/config`, {
+                  method: 'POST',
+                  headers: { 'Content-Type': 'application/json' },
+                  body: JSON.stringify(backup)
+                });
+                if (r.ok) {
+                  localStorage.removeItem('local_config_backup');
+                  showToast('本地設定已同步至伺服器', 'success');
+                }
+              } catch (e) {
+                console.warn('sync backup failed', e);
+              }
+            })();
+          }
+        } catch (e) {
+          console.warn('no local config backup', e);
+        }
+      }
+    } else {
+      console.warn('loadConfig: non-ok response', res.status);
+      // fallback to local
+      try {
+        const backup = JSON.parse(localStorage.getItem('local_config_backup') || 'null');
+        if (backup && typeof backup === 'object') {
+          config = { ...config, ...backup };
+          applyConfig();
+          showToast('已載入本地設定', 'success');
+        }
+      } catch (e) { console.warn(e); }
     }
   } catch (err) {
     console.error('Failed to load config:', err);
+    // fallback to local
+    try {
+      const backup = JSON.parse(localStorage.getItem('local_config_backup') || 'null');
+      if (backup && typeof backup === 'object') {
+        config = { ...config, ...backup };
+        applyConfig();
+        showToast('已載入本地設定', 'success');
+      }
+    } catch (e) { console.warn(e); }
   }
 }
 
 // 保存配置
 async function saveConfig() {
   try {
-    await fetch(`${API_BASE}/config`, {
+    const res = await fetch(`${API_BASE}/config`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(config)
     });
+    if (!res.ok) {
+      const text = await res.text().catch(() => '');
+      console.error('Failed to save config:', res.status, text);
+      // save to local backup
+      try { localStorage.setItem('local_config_backup', JSON.stringify(config)); } catch (e) {}
+      showToast('設定儲存失敗，已儲存至本機備份', 'error');
+    }
   } catch (err) {
     console.error('Failed to save config:', err);
+    try { localStorage.setItem('local_config_backup', JSON.stringify(config)); } catch (e) {}
+    showToast('設定儲存失敗，已儲存至本機備份', 'error');
   }
 }
 
@@ -181,12 +243,21 @@ function initSignaturePad() {
     canvas,
     ctx,
     isEmpty: () => {
+      try {
+        if (signaturePad && signaturePad.emptyDataURL) {
+          return signaturePad.toDataURL() === signaturePad.emptyDataURL;
+        }
+      } catch (e) { /* fallback below */ }
       const pixelData = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
       return !pixelData.some((channel, i) => i % 4 === 3 && channel !== 0);
     },
     clear: () => ctx.clearRect(0, 0, canvas.width, canvas.height),
     toDataURL: () => canvas.toDataURL()
   };
+  // record empty canvas snapshot for reliable empty-checking
+  try {
+    signaturePad.emptyDataURL = signaturePad.toDataURL();
+  } catch (e) { /* ignore */ }
 }
 
 function clearSignature() {
@@ -335,7 +406,10 @@ function validateForm() {
   }
 
   const idNum = document.getElementById('inp-id').value;
-  if (!/^[A-Z][12][0-9]{8}$/.test(idNum)) {
+  // normalize to uppercase for validation
+  const normalizedId = idNum.toUpperCase();
+  document.getElementById('inp-id').value = normalizedId;
+  if (!/^[A-Z][12][0-9]{8}$/.test(normalizedId)) {
     showToast('身分證字號格式不正確', 'error');
     return false;
   }
@@ -578,8 +652,15 @@ document.getElementById('receipt-form').addEventListener('submit', async functio
       resetForm();
       loadSubmissions();
     } else {
-      const error = await res.json();
-      showToast('提交失敗：' + (error.error || '未知錯誤'), 'error');
+      let errMsg = '提交失敗';
+      try {
+        const error = await res.json();
+        errMsg = error.error || JSON.stringify(error) || errMsg;
+      } catch (e) {
+        const txt = await res.text().catch(() => '');
+        errMsg = txt || errMsg;
+      }
+      showToast('提交失敗：' + errMsg, 'error');
     }
   } catch (err) {
     console.error('Submit error:', err);
@@ -628,7 +709,14 @@ async function loadSubmissions() {
   try {
     const res = await fetch(`${API_BASE}/submissions`);
     if (res.ok) {
-      submissions = await res.json();
+      const data = await res.json().catch(() => null);
+      if (Array.isArray(data)) submissions = data;
+      else if (data && Array.isArray(data.submissions)) submissions = data.submissions;
+      else submissions = [];
+      renderSubmissions();
+    } else {
+      console.warn('loadSubmissions non-ok', res.status);
+      submissions = [];
       renderSubmissions();
     }
   } catch (err) {
@@ -642,26 +730,32 @@ function renderSubmissions() {
   const countEl = document.getElementById('submission-count');
   
   countEl.textContent = `共 ${submissions.length} 筆`;
-
+  container.innerHTML = '';
   if (submissions.length === 0) {
     container.innerHTML = '<p class="text-slate-500 text-center py-8">尚無提交資料</p>';
     return;
   }
 
-  container.innerHTML = submissions.map(sub => `
-        <div class="border border-slate-200 rounded-lg p-4 hover:bg-slate-50 transition cursor-pointer" onclick="viewDetail(${sub.id})">
-          <div class="flex justify-between items-start">
-            <div>
-              <p class="font-medium text-slate-800">${sub.name}</p>
-              <p class="text-sm text-slate-500">${sub.idNumber}</p>
-            </div>
-            <div class="text-right">
-              <p class="text-sm text-slate-500">${new Date(sub.submittedAt).toLocaleDateString('zh-TW')}</p>
-              ${sub.totalAmount ? `<p class="font-medium text-blue-600">NT$ ${sub.totalAmount.toLocaleString()}</p>` : ''}
-            </div>
-          </div>
+  submissions.forEach(sub => {
+    const card = document.createElement('div');
+    card.className = 'border border-slate-200 rounded-lg p-4 hover:bg-slate-50 transition cursor-pointer';
+    card.addEventListener('click', () => viewDetail(sub.id));
+
+    card.innerHTML = `
+      <div class="flex justify-between items-start">
+        <div>
+          <p class="font-medium text-slate-800">${sub.name}</p>
+          <p class="text-sm text-slate-500">${sub.idNumber}</p>
         </div>
-      `).join('');
+        <div class="text-right">
+          <p class="text-sm text-slate-500">${new Date(sub.submittedAt).toLocaleDateString('zh-TW')}</p>
+          ${sub.totalAmount ? `<p class="font-medium text-blue-600">NT$ ${sub.totalAmount.toLocaleString()}</p>` : ''}
+        </div>
+      </div>
+    `;
+
+    container.appendChild(card);
+  });
 }
 
 // 轉換資料庫圖片格式為前端期望的格式
