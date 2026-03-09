@@ -1,6 +1,6 @@
 # 勞務報酬表單系統（Next.js + Prisma）
 
-此專案已將您原本 Canva 的表單邏輯改為完整可部署架構，並支援以下功能：
+此專案已將 Canva 表單邏輯改為完整可部署架構，並支援以下功能：
 
 - 前台填寫勞務報酬收據
 - 後台管理提交資料與表單設定
@@ -16,75 +16,111 @@
 - ORM: Prisma
 - Deployment: GitHub + Vercel
 
-## 本機啟動
+## 🚀 快速開始（本機開發）
 
-1. 安裝依賴
+### 1. 安裝依賴
 
 ```bash
+cd web
 npm install
 ```
 
-2. 設定環境變數
+### 2. 設定環境變數
 
 ```bash
 cp .env.example .env
 ```
 
-並填入：
+編輯 `.env` 並填入 PostgreSQL 連線字串，或保持 SQLite（開發時）。
 
-```env
-DATABASE_URL="postgresql://USER:PASSWORD@HOST:5432/DBNAME?sslmode=require"
-```
-
-3. 同步資料庫 schema
+### 3. 初始化資料庫
 
 ```bash
 npm run db:push
 ```
 
-4. 啟動開發環境
+### 4. 啟動開發伺服器
 
 ```bash
 npm run dev
 ```
 
-## API
+開啟 http://localhost:3000
 
-- `GET /api/settings`: 讀取表單設定
-- `PUT /api/settings`: 更新表單設定
-- `GET /api/submissions`: 讀取所有提交資料
-- `POST /api/submissions`: 新增提交資料（含圖片 base64）
+## 📋 功能說明
 
-## GitHub + Vercel 部署
+### 前台表單
+- 個人資料：姓名、身分證、電話、地址
+- 銀行帳戶：銀行名稱、分行、帳號、戶名、存摺上傳
+- 勞務內容：金額、所得類別、自動扣稅計算
+- 身分證上傳：正反面自動加浮水印
+- 簽名：Canvas 簽名版
+- 預覽與 PDF 列印
 
-1. 推上 GitHub
+### 後台管理
+- 系統設定：公司名稱、勞務內容、基本工資、欄位顯示設定
+- 資料管理：查看所有提交、檢視詳情、匯出 PDF
 
-```bash
-git add .
-git commit -m "feat: labor receipt upload system with database"
-git push
+## 🌐 部署到 Vercel
+
+詳見 [DEPLOYMENT.md](./DEPLOYMENT.md)
+
+快速步驟：
+1. `git push` 到 GitHub
+2. Vercel 連接 GitHub repository
+3. 設定 PostgreSQL 資料庫連線字串為環境變數
+4. 部署完成！
+
+## 📁 專案結構
+
+```
+web/
+├── src/
+│   ├── app/
+│   │   ├── page.tsx              # 主要表單 + 後台管理 UI
+│   │   ├── api/
+│   │   │   ├── settings/         # API: 讀寫設定
+│   │   │   └── submissions/      # API: 讀寫提交資料
+│   │   └── layout.tsx            # 根佈局
+│   └── lib/
+│       ├── prisma.ts             # Prisma 單例
+│       └── defaults.ts           # 預設配置
+├── prisma/
+│   ├── schema.prisma             # 資料庫 schema
+│   └── dev.db                    # 本機開發資料庫
+├── package.json
+├── tailwind.config.ts
+├── tsconfig.json
+├── next.config.ts
+├── vercel.json                   # Vercel 部署設定
+└── DEPLOYMENT.md                 # 詳細部署指南
 ```
 
-2. 在 Vercel 匯入此 GitHub repository
-3. 建立 Postgres（可用 Vercel Postgres 或 Neon）
-4. 在 Vercel 專案設定 `Environment Variables` 新增 `DATABASE_URL`
-5. 重新部署
+## 🔌 API 端點
 
-## 首次上線資料庫初始化
+### 設定 API
+- `GET /api/settings` - 取得表單設定
+- `PUT /api/settings` - 更新表單設定
 
-可在本機先執行一次：
+### 提交 API
+- `GET /api/submissions` - 取得所有提交（後台）
+- `POST /api/submissions` - 新增提交（含圖片 base64）
 
-```bash
-npm run db:push
-```
+## ⚙️ 環境變數
 
-若要在 CI/CD 控制 migration，請改用：
-
-```bash
-npm run db:migrate
+```env
+# PostgreSQL 連線字串
+DATABASE_URL="postgresql://user:password@host:5432/dbname?sslmode=require"
 ```
 
 ## 注意事項
 
-- 圖片目前以壓縮後 `base64` 存於 PostgreSQL，適合中小量資料。
-- 若後續資料量變大，建議改為：圖片存物件儲存（如 Vercel Blob/S3），資料庫只存 URL。
+- 圖片目前以壓縮後 `base64` 存於 PostgreSQL（短期可用）
+- 若資料量變大，建議改為上傳到 Vercel Blob 或 S3
+- 後台管理目前無登入保護，建議添加 NextAuth
+
+## 📚 參考文件
+
+- [Vercel 部署指南](./DEPLOYMENT.md)
+- [Next.js 文件](https://nextjs.org/docs)
+- [Prisma 文件](https://www.prisma.io/docs)
