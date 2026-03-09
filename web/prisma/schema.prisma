@@ -1,0 +1,46 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model Submission {
+  id               String   @id @default(cuid())
+  name             String
+  idNumber         String
+  phone            String
+  permanentAddress String
+  mailingAddress   String
+  bankName         String?
+  branchName       String?
+  accountNumber    String?
+  accountHolder    String?
+  totalAmount      Int      @default(0)
+  incomeType       String
+  taxDeduction     Int      @default(0)
+  healthInsurance  Int      @default(0)
+  netAmount        Int      @default(0)
+  status           String   @default("pending")
+  passbookImage    String?  @db.Text
+  idFrontImage     String   @db.Text
+  idBackImage      String   @db.Text
+  signatureImage   String   @db.Text
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+}
+
+model Setting {
+  id            Int      @id @default(1)
+  companyName   String?
+  serviceContent String  @default("教學服務")
+  minimumWage   Int      @default(29500)
+  showAmount    Boolean  @default(true)
+  showBank      Boolean  @default(true)
+  primaryColor  String   @default("#1e40af")
+  secondaryColor String  @default("#f8fafc")
+  textColor     String   @default("#1e293b")
+  updatedAt     DateTime @updatedAt
+}
